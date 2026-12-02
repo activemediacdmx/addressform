@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AddressForm\Tests\Unit;
 
+use AddressForm\AddressFormServiceProvider;
 use AddressForm\Models\Asentamiento;
 use AddressForm\Models\CatCiudad;
 use AddressForm\Models\CatEstado;
@@ -12,10 +13,21 @@ use AddressForm\Models\CatTipoAsenta;
 use AddressForm\Models\CatZona;
 use AddressForm\Models\Direccion;
 use AddressForm\Services\CodigoPostalService;
+use AddressForm\Services\DireccionService;
+use AddressForm\Traits\TieneDirecciones;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 class AddressFormLogicTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        Relation::morphMap([], false);
+        parent::tearDown();
+    }
+
     public function test_normaliza_codigo_postal_con_ceros_a_la_izquierda(): void
     {
         $service = new CodigoPostalService();
@@ -60,16 +72,44 @@ class AddressFormLogicTest extends TestCase
         $asenta->setRelation('zona', $zona);
 
         $direccion = new Direccion([
+            'origen' => 'clientes',
+            'origen_id' => 42,
             'calle' => 'Av. Revolución',
             'numero_exterior' => '1500',
             'numero_interior' => '4B',
         ]);
         $direccion->setRelation('asentamiento', $asenta);
 
+        $this->assertSame('clientes', $direccion->origen);
+        $this->assertSame(42, $direccion->origen_id);
         $this->assertSame(
             'Av. Revolución 1500, Int. 4B, Colonia San Ángel, C.P. 01000, Álvaro Obregón, Ciudad de México',
             $direccion->direccion_completa
         );
+    }
+
+    public function test_morph_map_registra_origenes_personalizados_con_registrar_origen(): void
+    {
+        $clienteFicticio = new class extends Model
+        {
+            use TieneDirecciones;
+
+            protected $table = 'clientes';
+        };
+
+        AddressFormServiceProvider::registrarOrigen('clientes', $clienteFicticio::class);
+
+        $this->assertSame($clienteFicticio::class, Relation::getMorphedModel('clientes'));
+        $this->assertSame('clientes', $clienteFicticio->origenDireccion());
+        $this->assertSame('usuarios', Direccion::origenPorDefecto());
+    }
+
+    public function test_direccion_service_rechaza_origen_vacio(): void
+    {
+        $service = new DireccionService();
+
+        $this->expectException(InvalidArgumentException::class);
+        $service->listarPorOrigen('   ', 1);
     }
 
     public function test_archivos_csv_de_artefactos_existen_en_el_paquete(): void

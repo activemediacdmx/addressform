@@ -7,10 +7,12 @@ namespace AddressForm\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
  * @property int $id
- * @property int $usuario_id
+ * @property string $origen
+ * @property int $origen_id
  * @property int $id_asentamiento
  * @property string|null $etiqueta
  * @property bool $es_principal
@@ -20,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $referencias
  * @property string|null $latitud
  * @property string|null $longitud
+ * @property-read Model|null $propietario
  * @property-read Asentamiento|null $asentamiento
  * @property-read string $direccion_completa
  */
@@ -28,7 +31,8 @@ class Direccion extends Model
     protected $table = 'direcciones';
 
     protected $fillable = [
-        'usuario_id',
+        'origen',
+        'origen_id',
         'id_asentamiento',
         'etiqueta',
         'es_principal',
@@ -41,7 +45,8 @@ class Direccion extends Model
     ];
 
     protected $casts = [
-        'usuario_id' => 'integer',
+        'origen' => 'string',
+        'origen_id' => 'integer',
         'id_asentamiento' => 'integer',
         'es_principal' => 'boolean',
         'latitud' => 'decimal:8',
@@ -49,16 +54,29 @@ class Direccion extends Model
     ];
 
     /**
-     * Relación con el usuario propietario (configurable para Framedev o Laravel estándar).
-     *
-     * @return BelongsTo<Model, $this>
+     * Devuelve el alias de origen por defecto para usuarios del sistema.
      */
-    public function usuario(): BelongsTo
+    public static function origenPorDefecto(): string
     {
-        /** @var class-string<Model> $userModel */
-        $userModel = (string) config('addressform.user_model', 'App\\Models\\Usuario');
+        if (function_exists('app') && app()->bound('config')) {
+            $origen = trim((string) config('addressform.default_origen', 'usuarios'));
+            if ($origen !== '') {
+                return $origen;
+            }
+        }
 
-        return $this->belongsTo($userModel, 'usuario_id');
+        return 'usuarios';
+    }
+
+    /**
+     * Relación polimórfica hacia el propietario (Usuario, Cliente, Proveedor, etc.)
+     * resuelta mediante las columnas (`origen`, `origen_id`) y `Relation::morphMap()`.
+     *
+     * @return MorphTo<Model, $this>
+     */
+    public function propietario(): MorphTo
+    {
+        return $this->morphTo(__FUNCTION__, 'origen', 'origen_id');
     }
 
     /** @return BelongsTo<Asentamiento, $this> */
@@ -68,12 +86,41 @@ class Direccion extends Model
     }
 
     /**
+     * Filtra direcciones por par lógico (`origen`, `origen_id`).
+     *
+     * @param  Builder<Direccion>  $query
+     * @return Builder<Direccion>
+     */
+    public function scopeDeOrigen(Builder $query, string $origen, int $origenId): Builder
+    {
+        return $query
+            ->where('origen', trim($origen))
+            ->where('origen_id', $origenId);
+    }
+
+    /**
+     * Filtra direcciones de una instancia de modelo Eloquent propietaria.
+     *
+     * @param  Builder<Direccion>  $query
+     * @return Builder<Direccion>
+     */
+    public function scopeDePropietario(Builder $query, Model $propietario): Builder
+    {
+        return $query->deOrigen(
+            $propietario->getMorphClass(),
+            (int) $propietario->getKey()
+        );
+    }
+
+    /**
+     * Atajo para filtrar direcciones del origen por defecto de usuarios.
+     *
      * @param  Builder<Direccion>  $query
      * @return Builder<Direccion>
      */
     public function scopeDeUsuario(Builder $query, int $usuarioId): Builder
     {
-        return $query->where('usuario_id', $usuarioId);
+        return $query->deOrigen(static::origenPorDefecto(), $usuarioId);
     }
 
     /**

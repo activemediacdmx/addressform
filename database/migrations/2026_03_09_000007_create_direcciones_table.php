@@ -8,24 +8,27 @@ use Illuminate\Support\Facades\Schema;
  * MÓDULO: Códigos Postales SEPOMEX / AddressForm
  * TABLA:  direcciones
  *
- * Almacena las direcciones asociadas directamente a un usuario (relación 1:N).
- * Vincula los datos de captura libre (calle, números, referencias, etiqueta)
+ * Almacena direcciones (relación 1:N) desacopladas por entidad origen mediante
+ * el par polimórfico (origen, origen_id), permitiendo vincular registros de
+ * cualquier tabla o base de datos (usuarios, clientes, proveedores, etc.)
  * con el catálogo postal SEPOMEX mediante id_asentamiento -> asentamiento.id.
  *
  * Orden de migración: 7 de 7
- * Dependencias: asentamiento, usuarios (configurable en config/addressform.php)
+ * Dependencias: asentamiento
  */
 return new class extends Migration
 {
     public function up(): void
     {
-        $usersTable = (string) config('addressform.users_table', 'usuarios');
+        $defaultOrigen = (string) config('addressform.default_origen', 'usuarios');
 
-        Schema::create('direcciones', function (Blueprint $table) use ($usersTable) {
+        Schema::create('direcciones', function (Blueprint $table) use ($defaultOrigen) {
             $table->id();
 
-            // ── Vínculo directo con usuario (1:N) ─────────────────────────────
-            $table->unsignedBigInteger('usuario_id')->index();
+            // ── Vínculo polimórfico por origen (1:N multi-entidad / multi-BD) ─
+            // Ejemplo: origen = 'usuarios' | 'clientes' | 'proveedores', origen_id = ID del registro
+            $table->string('origen', 60)->default($defaultOrigen);
+            $table->unsignedBigInteger('origen_id');
 
             // ── Vínculo con catálogo postal SEPOMEX ───────────────────────────
             // Trae: colonia/asentamiento, tipo, zona, municipio, ciudad, estado, CP
@@ -33,7 +36,7 @@ return new class extends Migration
 
             // ── Identificación y preferencia ──────────────────────────────────
             $table->string('etiqueta', 60)->nullable(); // Casa, Oficina, Envío, etc.
-            $table->boolean('es_principal')->default(false)->index();
+            $table->boolean('es_principal')->default(false);
 
             // ── Datos de captura libre (no existen en SEPOMEX) ────────────────
             $table->string('calle', 150);
@@ -48,12 +51,11 @@ return new class extends Migration
             // ── Auditoría ─────────────────────────────────────────────────────
             $table->timestamps();
 
-            // ── Llaves foráneas ───────────────────────────────────────────────
-            $table->foreign('usuario_id')
-                ->references('id')
-                ->on($usersTable)
-                ->cascadeOnDelete();
+            // ── Índices compuestos (sin FK rígida para soportar múltiples tablas/BD) ─
+            $table->index(['origen', 'origen_id'], 'idx_direcciones_origen');
+            $table->index(['origen', 'origen_id', 'es_principal'], 'idx_direcciones_origen_principal');
 
+            // ── Llave foránea al catálogo postal SEPOMEX ──────────────────────
             $table->foreign('id_asentamiento')
                 ->references('id')
                 ->on('asentamiento');

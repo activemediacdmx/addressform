@@ -21,13 +21,16 @@ class DireccionController extends Controller
 
     public function index(Request $request): View|JsonResponse
     {
-        $usuarioId = (int) $request->user()->getKey();
-        $direcciones = $this->direccionService->listarPorUsuario($usuarioId);
+        $origen = Direccion::origenPorDefecto();
+        $origenId = (int) $request->user()->getKey();
+        $direcciones = $this->direccionService->listarPorOrigen($origen, $origenId);
 
         if ($request->expectsJson()) {
             return response()->json([
                 'data' => $direcciones->map(static fn (Direccion $d): array => [
                     'id' => $d->id,
+                    'origen' => $d->origen,
+                    'origen_id' => $d->origen_id,
                     'etiqueta' => $d->etiqueta,
                     'es_principal' => $d->es_principal,
                     'calle' => $d->calle,
@@ -57,8 +60,11 @@ class DireccionController extends Controller
 
     public function store(GuardarDireccionRequest $request): RedirectResponse|JsonResponse
     {
-        $usuarioId = (int) $request->user()->getKey();
-        $direccion = $this->direccionService->crear($usuarioId, $request->validated());
+        // El CRUD propio del paquete siempre fuerza el origen de usuarios autenticados;
+        // nunca acepta `origen` ni `origen_id` desde el request HTTP.
+        $origen = Direccion::origenPorDefecto();
+        $origenId = (int) $request->user()->getKey();
+        $direccion = $this->direccionService->crearParaOrigen($origen, $origenId, $request->validated());
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -145,7 +151,10 @@ class DireccionController extends Controller
 
     private function autorizarPropietario(Request $request, Direccion $direccion): void
     {
-        if ((int) $direccion->usuario_id !== (int) $request->user()->getKey()) {
+        $origenEsperado = Direccion::origenPorDefecto();
+        $usuarioId = (int) $request->user()->getKey();
+
+        if ($direccion->origen !== $origenEsperado || (int) $direccion->origen_id !== $usuarioId) {
             abort(403, 'No tienes permiso para acceder a esta dirección.');
         }
     }

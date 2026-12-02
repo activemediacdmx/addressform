@@ -5,17 +5,32 @@ declare(strict_types=1);
 return [
     /*
     |--------------------------------------------------------------------------
-    | Modelo y tabla de usuarios del marco (Framedev)
+    | Modelo de usuarios y origen por defecto (Framedev)
     |--------------------------------------------------------------------------
     |
-    | Por defecto Framedev utiliza el modelo App\Models\Usuario y la tabla
-    | `usuarios`. Si se instala en otro proyecto Laravel estándar, basta
-    | con ajustar estos valores mediante variables de entorno o publicando
-    | este archivo de configuración.
+    | Por defecto Framedev utiliza el modelo App\Models\Usuario con el origen
+    | lógico `usuarios` en la columna `direcciones.origen`. Si se instala en
+    | otro proyecto Laravel estándar, basta con ajustar estos valores mediante
+    | variables de entorno o publicando este archivo de configuración.
     |
     */
     'user_model' => env('ADDRESSFORM_USER_MODEL', 'App\\Models\\Usuario'),
-    'users_table' => env('ADDRESSFORM_USERS_TABLE', 'usuarios'),
+    'default_origen' => env('ADDRESSFORM_DEFAULT_ORIGEN', 'usuarios'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Mapa de orígenes polimórficos (alias en BD => Modelo Eloquent)
+    |--------------------------------------------------------------------------
+    |
+    | Registra en Relation::morphMap() el alias corto que se almacena en la
+    | columna `direcciones.origen` para cada modelo Eloquent (por ejemplo
+    | `usuarios`, `clientes`, `proveedores`). Otros paquetes pueden registrar
+    | sus propios orígenes llamando a AddressFormServiceProvider::registrarOrigen().
+    |
+    */
+    'origenes' => [
+        env('ADDRESSFORM_DEFAULT_ORIGEN', 'usuarios') => env('ADDRESSFORM_USER_MODEL', 'App\\Models\\Usuario'),
+    ],
 
     /*
     |--------------------------------------------------------------------------

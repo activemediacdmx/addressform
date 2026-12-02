@@ -9,6 +9,7 @@ use AddressForm\Contracts\CodigoPostalServiceInterface;
 use AddressForm\Contracts\DireccionServiceInterface;
 use AddressForm\Services\CodigoPostalService;
 use AddressForm\Services\DireccionService;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -33,11 +34,14 @@ class AddressFormServiceProvider extends ServiceProvider
     {
         $raiz = dirname(__DIR__);
 
+        // Mapa polimórfico de orígenes (alias corto en BD => Modelo Eloquent)
+        $this->registrarOrigenesConfigurados();
+
         // Vistas y componentes Blade (<x-addressform::formulario />)
         $this->loadViewsFrom($raiz.'/resources/views', 'addressform');
         Blade::anonymousComponentPath($raiz.'/resources/views/components', 'addressform');
 
-        // Migraciones (catálogos SEPOMEX + tabla direcciones vinculada a usuarios)
+        // Migraciones (catálogos SEPOMEX + tabla direcciones polimórfica por origen)
         $this->loadMigrationsFrom($raiz.'/database/migrations');
 
         // Rutas del paquete
@@ -70,6 +74,39 @@ class AddressFormServiceProvider extends ServiceProvider
             $this->publishes([
                 $raiz.'/database/data' => database_path('data'),
             ], 'addressform-data');
+        }
+    }
+
+    /**
+     * Permite a cualquier paquete externo registrar su alias de origen en el
+     * morphMap de Laravel (ej. `AddressFormServiceProvider::registrarOrigen('clientes', Cliente::class)`).
+     *
+     * @param  class-string  $modelo
+     */
+    public static function registrarOrigen(string $origen, string $modelo): void
+    {
+        $alias = trim($origen);
+        if ($alias === '' || trim($modelo) === '') {
+            return;
+        }
+
+        Relation::morphMap([$alias => $modelo]);
+    }
+
+    private function registrarOrigenesConfigurados(): void
+    {
+        /** @var array<string, string> $origenes */
+        $origenes = (array) config('addressform.origenes', []);
+        $mapa = [];
+
+        foreach ($origenes as $alias => $modelo) {
+            if (is_string($alias) && trim($alias) !== '' && is_string($modelo) && trim($modelo) !== '') {
+                $mapa[trim($alias)] = trim($modelo);
+            }
+        }
+
+        if ($mapa !== []) {
+            Relation::morphMap($mapa);
         }
     }
 

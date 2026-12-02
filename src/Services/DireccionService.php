@@ -8,34 +8,48 @@ use AddressForm\Contracts\DireccionServiceInterface;
 use AddressForm\Models\Direccion;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 class DireccionService implements DireccionServiceInterface
 {
-    public function listarPorUsuario(int $usuarioId): Collection
+    public function listarPorOrigen(string $origen, int $origenId): Collection
     {
+        $origenNormalizado = $this->normalizarOrigen($origen);
+
         return Direccion::query()
-            ->deUsuario($usuarioId)
+            ->deOrigen($origenNormalizado, $origenId)
             ->conCatalogos()
             ->orderByDesc('es_principal')
             ->orderByDesc('updated_at')
             ->get();
     }
 
-    public function crear(int $usuarioId, array $datos): Direccion
+    public function listarPorUsuario(int $usuarioId): Collection
     {
-        return DB::transaction(function () use ($usuarioId, $datos): Direccion {
-            $tieneOtras = Direccion::query()->deUsuario($usuarioId)->exists();
+        return $this->listarPorOrigen(Direccion::origenPorDefecto(), $usuarioId);
+    }
+
+    public function crearParaOrigen(string $origen, int $origenId, array $datos): Direccion
+    {
+        $origenNormalizado = $this->normalizarOrigen($origen);
+
+        return DB::transaction(function () use ($origenNormalizado, $origenId, $datos): Direccion {
+            $tieneOtras = Direccion::query()
+                ->deOrigen($origenNormalizado, $origenId)
+                ->exists();
+
             $esPrincipal = ! $tieneOtras || (bool) ($datos['es_principal'] ?? false);
 
             if ($esPrincipal) {
                 Direccion::query()
-                    ->deUsuario($usuarioId)
+                    ->deOrigen($origenNormalizado, $origenId)
                     ->where('es_principal', true)
                     ->update(['es_principal' => false]);
             }
 
             $direccion = Direccion::query()->create([
-                'usuario_id' => $usuarioId,
+                'origen' => $origenNormalizado,
+                'origen_id' => $origenId,
                 'id_asentamiento' => (int) $datos['id_asentamiento'],
                 'etiqueta' => $datos['etiqueta'] ?? null,
                 'es_principal' => $esPrincipal,
@@ -57,6 +71,11 @@ class DireccionService implements DireccionServiceInterface
         });
     }
 
+    public function crear(int $usuarioId, array $datos): Direccion
+    {
+        return $this->crearParaOrigen(Direccion::origenPorDefecto(), $usuarioId, $datos);
+    }
+
     public function actualizar(Direccion $direccion, array $datos): Direccion
     {
         return DB::transaction(function () use ($direccion, $datos): Direccion {
@@ -66,7 +85,7 @@ class DireccionService implements DireccionServiceInterface
 
             if ($esPrincipal) {
                 Direccion::query()
-                    ->deUsuario($direccion->usuario_id)
+                    ->deOrigen($direccion->origen, (int) $direccion->origen_id)
                     ->whereKeyNot($direccion->getKey())
                     ->where('es_principal', true)
                     ->update(['es_principal' => false]);
@@ -100,7 +119,7 @@ class DireccionService implements DireccionServiceInterface
     {
         return DB::transaction(function () use ($direccion): Direccion {
             Direccion::query()
-                ->deUsuario($direccion->usuario_id)
+                ->deOrigen($direccion->origen, (int) $direccion->origen_id)
                 ->whereKeyNot($direccion->getKey())
                 ->where('es_principal', true)
                 ->update(['es_principal' => false]);
@@ -116,13 +135,14 @@ class DireccionService implements DireccionServiceInterface
     {
         DB::transaction(function () use ($direccion): void {
             $eraPrincipal = $direccion->es_principal;
-            $usuarioId = $direccion->usuario_id;
+            $origen = $direccion->origen;
+            $origenId = (int) $direccion->origen_id;
 
             $direccion->delete();
 
             if ($eraPrincipal) {
                 $siguiente = Direccion::query()
-                    ->deUsuario($usuarioId)
+                    ->deOrigen($origen, $origenId)
                     ->orderByDesc('updated_at')
                     ->first();
 
@@ -132,5 +152,16 @@ class DireccionService implements DireccionServiceInterface
                 }
             }
         });
+    }
+
+    private function normalizarOrigen(string $origen): string
+    {
+        $limpio = trim($origen);
+
+        if ($limpio === '') {
+            throw new InvalidArgumentException('El origen de la dirección no puede estar vacío.');
+        }
+
+        return $limpio;
     }
 }

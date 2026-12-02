@@ -5,27 +5,52 @@ declare(strict_types=1);
 namespace AddressForm\Traits;
 
 use AddressForm\Models\Direccion;
-use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 /**
- * Trait opcional para agregar relaciones de direcciones al modelo Usuario.
+ * Trait reutilizable para agregar relaciones polimórficas de direcciones (1:N)
+ * a cualquier modelo Eloquent (Usuario, Cliente, Proveedor, Sucursal, etc.)
+ * usando las columnas (`origen`, `origen_id`) en la tabla `direcciones`.
  *
- * Uso en App\Models\Usuario:
+ * Incluye eliminación en cascada a nivel Eloquent al borrar definitivamente
+ * el registro propietario (respetando SoftDeletes cuando aplica).
+ *
+ * Uso en cualquier modelo:
  *   use \AddressForm\Traits\TieneDirecciones;
  */
 trait TieneDirecciones
 {
-    /** @return HasMany<Direccion, $this> */
-    public function direcciones(): HasMany
+    public static function bootTieneDirecciones(): void
     {
-        return $this->hasMany(Direccion::class, 'usuario_id');
+        static::deleting(static function (Model $modelo): void {
+            if (method_exists($modelo, 'isForceDeleting') && ! $modelo->isForceDeleting()) {
+                return;
+            }
+
+            $modelo->direcciones()->delete();
+        });
     }
 
-    /** @return HasOne<Direccion, $this> */
-    public function direccionPrincipal(): HasOne
+    /** @return MorphMany<Direccion, $this> */
+    public function direcciones(): MorphMany
     {
-        return $this->hasOne(Direccion::class, 'usuario_id')
+        return $this->morphMany(Direccion::class, 'propietario', 'origen', 'origen_id');
+    }
+
+    /** @return MorphOne<Direccion, $this> */
+    public function direccionPrincipal(): MorphOne
+    {
+        return $this->morphOne(Direccion::class, 'propietario', 'origen', 'origen_id')
             ->where('es_principal', true);
+    }
+
+    /**
+     * Alias de origen utilizado por este modelo en la columna `direcciones.origen`.
+     */
+    public function origenDireccion(): string
+    {
+        return $this->getMorphClass();
     }
 }
