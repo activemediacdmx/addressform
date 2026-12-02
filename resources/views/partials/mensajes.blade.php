@@ -6,7 +6,7 @@
     </div>
 @endif
 
-@if ($errors->any())
+@if (isset($errors) && $errors->any())
     <div class="kt-container-fixed mb-5">
         <div class="rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
             <div class="font-medium mb-1">Revisa los siguientes campos:</div>
