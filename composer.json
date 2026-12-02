@@ -1,0 +1,52 @@
+{
+    "name": "activemediacdmx/addressform",
+    "description": "Paquete Laravel para Framedev con búsqueda automática por código postal SEPOMEX y gestión de múltiples direcciones por usuario.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "laravel",
+        "framedev",
+        "sepomex",
+        "codigo-postal",
+        "direcciones",
+        "address-form",
+        "mexico"
+    ],
+    "authors": [
+        {
+            "name": "ActiveMedia CDMX"
+        }
+    ],
+    "require": {
+        "php": "^8.4",
+        "illuminate/console": "^12.0|^13.0",
+        "illuminate/database": "^12.0|^13.0",
+        "illuminate/http": "^12.0|^13.0",
+        "illuminate/routing": "^12.0|^13.0",
+        "illuminate/support": "^12.0|^13.0",
+        "illuminate/view": "^12.0|^13.0"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.0|^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "AddressForm\\": "src/",
+            "AddressForm\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "AddressForm\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "AddressForm\\AddressFormServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
